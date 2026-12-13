@@ -1,0 +1,1562 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Kontrakan 4 Pintu — Mobile App</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Library QR Code untuk Barcode Verifikasi BAST Online -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <!-- Phosphor Icons untuk ikon mobile app -->
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: radial-gradient(circle at top, #1e293b 0%, #0f172a 100%);
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Sembunyikan scrollbar agar seperti aplikasi native HP */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Bingkai Ponsel di layar Desktop / PC, Full-screen di HP */
+    .mobile-app-shell {
+      width: 100%;
+      max-width: 440px;
+      min-height: 100dvh;
+      background-color: #f8fafc;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.65);
+    }
+
+    @media (min-width: 640px) {
+      body {
+        padding-top: 16px;
+        padding-bottom: 16px;
+      }
+      .mobile-app-shell {
+        min-height: calc(100dvh - 32px);
+        max-height: calc(100dvh - 32px);
+        border-radius: 36px;
+        border: 8px solid #1e293b;
+        overflow: hidden;
+      }
+    }
+
+    @keyframes slideUp {
+      from {
+        opacity: 0;
+        transform: translateY(18px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    .animate-slide-up {
+      animation: slideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Aturan Cetak Invoice & BAST */
+    @media print {
+      body {
+        background: #ffffff !important;
+        padding: 0 !important;
+      }
+      .mobile-app-shell,
+      .no-print {
+        display: none !important;
+      }
+      #print-area {
+        display: block !important;
+        visibility: visible !important;
+        position: static !important;
+        width: 100% !important;
+        background: #ffffff !important;
+        color: #0f172a !important;
+        padding: 16px !important;
+      }
+      #print-area * {
+        visibility: visible !important;
+      }
+    }
+  </style>
+</head>
+<body class="flex items-center justify-center min-h-screen text-slate-800 antialiased">
+
+  <!-- Toast Notification (Non-blocking pengganti alert) -->
+  <div id="toast-box" class="fixed top-5 left-1/2 -translate-x-1/2 z-[120] w-[90%] max-w-[390px] pointer-events-none flex flex-col gap-2 no-print"></div>
+
+  <!-- BINGKAI UTAMA MOBILE PHONE APP -->
+  <div class="mobile-app-shell">
+
+    <!-- Status Bar Ala Mobile Phone (Terlihat di Desktop Frame) -->
+    <div class="hidden sm:flex items-center justify-between px-6 pt-2.5 pb-1 bg-slate-900 text-white text-[11px] font-semibold select-none shrink-0">
+      <span id="mobile-clock">09:41</span>
+      <div class="w-20 h-4 bg-black rounded-full"></div>
+      <div class="flex items-center gap-1.5">
+        <i class="ph-fill ph-wifi-high"></i>
+        <i class="ph-fill ph-cell-signal-full"></i>
+        <i class="ph-fill ph-battery-full text-emerald-400"></i>
+      </div>
+    </div>
+
+    <!-- App Header Compact -->
+    <header class="bg-slate-900 text-white px-4 pt-3 pb-4 rounded-b-[26px] shadow-md shrink-0 z-20">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-500 text-slate-950 flex items-center justify-center font-extrabold text-base shadow-sm shrink-0">
+            4P
+          </div>
+          <div class="min-w-0">
+            <h1 class="font-extrabold text-base leading-tight truncate">Kontrakan 4 Pintu</h1>
+            <p id="header-subtitle" class="text-[11px] text-slate-400 truncate">Rekap, Tagihan WA & BAST QR</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button onclick="openSettingsModal()" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 border border-slate-700 transition" title="Pengaturan BCA & DANA">
+            <i class="ph-bold ph-gear text-base"></i>
+          </button>
+          <button onclick="showDuePopup(true)" class="relative p-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-bold transition" title="Cek Jatuh Tempo">
+            <i class="ph-fill ph-bell-ringing text-base"></i>
+            <span id="due-badge" class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold flex items-center justify-center border-2 border-slate-900">0</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Info Rekening Ringkas di Header -->
+      <div class="mt-3 bg-slate-800/90 border border-slate-700/80 rounded-2xl px-3 py-2 flex items-center justify-between text-[11px]">
+        <div class="flex items-center gap-1.5 text-slate-300 truncate">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+          <span class="truncate">Bayar: <strong class="text-white">BCA</strong> & <strong class="text-sky-400">DANA</strong> (Tanpa Iuran RT)</span>
+        </div>
+        <span id="header-period-pill" class="font-bold text-emerald-400 shrink-0 ml-2">2026-12</span>
+      </div>
+    </header>
+
+    <!-- Scrollable App Viewport -->
+    <main id="mobile-scroll-body" class="flex-1 overflow-y-auto no-scrollbar px-4 pt-4 pb-24 space-y-4">
+
+      <!-- ==================== TAB 1: DASHBOARD & REKAP ==================== -->
+      <section id="tab-dashboard" class="tab-content space-y-4">
+        <!-- Kartu Statistik 2x2 Compact -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="bg-white p-3.5 rounded-2xl border border-slate-200/90 shadow-2xs">
+            <div class="flex items-center justify-between text-slate-400">
+              <span class="text-[11px] font-semibold">Hunian Terisi</span>
+              <i class="ph-fill ph-door-open text-indigo-500 text-base"></i>
+            </div>
+            <p id="stat-terisi" class="text-lg font-extrabold text-slate-900 mt-1">0 / 4 Pintu</p>
+          </div>
+
+          <div class="bg-white p-3.5 rounded-2xl border border-slate-200/90 shadow-2xs">
+            <div class="flex items-center justify-between text-slate-400">
+              <span class="text-[11px] font-semibold">Keluhan Aktif</span>
+              <i class="ph-fill ph-wrench text-amber-500 text-base"></i>
+            </div>
+            <p id="stat-komplain" class="text-lg font-extrabold text-amber-600 mt-1">0 Keluhan</p>
+          </div>
+
+          <div class="bg-white p-3.5 rounded-2xl border border-slate-200/90 shadow-2xs">
+            <div class="flex items-center justify-between text-slate-400">
+              <span class="text-[11px] font-semibold">Masuk Bulan Ini</span>
+              <i class="ph-fill ph-check-circle text-emerald-500 text-base"></i>
+            </div>
+            <p id="stat-pemasukan" class="text-base font-extrabold text-emerald-600 mt-1 truncate">Rp 0</p>
+          </div>
+
+          <div class="bg-white p-3.5 rounded-2xl border border-slate-200/90 shadow-2xs">
+            <div class="flex items-center justify-between text-slate-400">
+              <span class="text-[11px] font-semibold">Belum Dibayar</span>
+              <i class="ph-fill ph-warning-circle text-rose-500 text-base"></i>
+            </div>
+            <p id="stat-tunggakan" class="text-base font-extrabold text-rose-600 mt-1 truncate">Rp 0</p>
+          </div>
+        </div>
+
+        <!-- Daftar Kartu 4 Pintu Kontrakan -->
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h2 class="font-extrabold text-sm text-slate-900">Status 4 Pintu Kontrakan</h2>
+            <button onclick="showDuePopup(true)" class="text-[11px] font-bold text-emerald-700 hover:underline">
+              Kirim Pengingat WA
+            </button>
+          </div>
+          <div id="doors-grid" class="space-y-3"></div>
+        </div>
+
+        <!-- Rekap Otomatis Transaksi Pembayaran -->
+        <div class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
+          <div class="p-3.5 border-b border-slate-100 flex items-center justify-between gap-2">
+            <div>
+              <h3 class="font-extrabold text-sm text-slate-900">Rekap Otomatis Pembayaran</h3>
+              <p class="text-[11px] text-slate-500">Transfer BCA & E-Wallet DANA</p>
+            </div>
+            <button onclick="exportCSV()" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-[11px] font-bold active:scale-95 transition flex items-center gap-1">
+              <i class="ph-bold ph-download-simple"></i> CSV
+            </button>
+          </div>
+          <div id="rekap-list" class="divide-y divide-slate-100"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: REGISTRASI PENYEWA (WAJIB KTP & KK) ==================== -->
+      <section id="tab-registrasi" class="tab-content hidden space-y-4">
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
+          <div>
+            <h2 class="font-extrabold text-base text-slate-900">Registrasi Penyewa Baru</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Wajib melampirkan foto KTP dan Kartu Keluarga (KK) sebelum menyimpan.</p>
+          </div>
+
+          <form id="form-registrasi" onsubmit="handleRegisterTenant(event)" class="space-y-3.5">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Pilih Pintu Kontrakan *</label>
+              <select id="reg-pintu" required class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-semibold bg-white focus:ring-2 focus:ring-emerald-500 outline-none">
+                <option value="1">Pintu 01</option>
+                <option value="2">Pintu 02</option>
+                <option value="3">Pintu 03</option>
+                <option value="4">Pintu 04</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Nama Lengkap (Sesuai KTP) *</label>
+              <input type="text" id="reg-nama" required placeholder="Contoh: Budi Santoso" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">No. WhatsApp *</label>
+                <input type="tel" id="reg-wa" required placeholder="0812xxxxxxxx" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">NIK KTP (16 Digit) *</label>
+                <input type="text" id="reg-nik" required maxlength="16" placeholder="3201xxxxxxxxxxxx" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal Masuk *</label>
+                <input type="date" id="reg-masuk" required class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Tgl Jatuh Tempo *</label>
+                <input type="number" id="reg-tempo" min="1" max="28" required value="5" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Tarif Sewa / Bulan (Rp) *</label>
+              <input type="number" id="reg-sewa" required value="850000" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-bold focus:ring-2 focus:ring-emerald-500 outline-none" />
+            </div>
+
+            <!-- Wajib Upload Foto KTP -->
+            <div class="border-2 border-dashed border-slate-300 rounded-2xl p-3.5 bg-slate-50">
+              <label class="block text-xs font-extrabold text-slate-800 mb-1">1. Upload Foto KTP (Wajib) *</label>
+              <input type="file" id="reg-ktp-file" accept="image/*" required onchange="previewImage(this, 'preview-ktp')" class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-emerald-600 file:text-white" />
+              <div id="preview-ktp" class="mt-2.5 hidden">
+                <img src="" alt="Preview KTP" class="h-36 w-full object-cover rounded-xl border border-slate-300" />
+              </div>
+            </div>
+
+            <!-- Wajib Upload Foto KK -->
+            <div class="border-2 border-dashed border-slate-300 rounded-2xl p-3.5 bg-slate-50">
+              <label class="block text-xs font-extrabold text-slate-800 mb-1">2. Upload Foto Kartu Keluarga / KK (Wajib) *</label>
+              <input type="file" id="reg-kk-file" accept="image/*" required onchange="previewImage(this, 'preview-kk')" class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-emerald-600 file:text-white" />
+              <div id="preview-kk" class="mt-2.5 hidden">
+                <img src="" alt="Preview KK" class="h-36 w-full object-cover rounded-xl border border-slate-300" />
+              </div>
+            </div>
+
+            <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-extrabold py-3.5 rounded-2xl text-sm shadow-sm transition">
+              Simpan & Terbitkan BAST Online
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: PENAGIHAN (TANPA IURAN RT) & INVOICE ==================== -->
+      <section id="tab-tagihan" class="tab-content hidden space-y-4">
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-3.5">
+          <div>
+            <h2 class="font-extrabold text-base text-slate-900">Buat Tagihan & Kirim WA</h2>
+            <p class="text-[11px] text-slate-500">Tanpa Iuran RT • Metode: Transfer BCA & E-Wallet DANA</p>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Pilih Pintu Kontrakan</label>
+            <select id="bill-pintu" onchange="loadTenantForBilling()" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-semibold bg-white"></select>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Periode Bulan</label>
+              <input type="month" id="bill-periode" onchange="renderInvoicePreview()" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Status Tagihan</label>
+              <select id="bill-status" onchange="renderInvoicePreview()" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold bg-white">
+                <option value="BELUM LUNAS">BELUM LUNAS</option>
+                <option value="LUNAS">LUNAS</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Sewa Pokok (Rp)</label>
+              <input type="number" id="bill-sewa" oninput="renderInvoicePreview()" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Listrik / Tambahan</label>
+              <input type="number" id="bill-tambahan" value="0" oninput="renderInvoicePreview()" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Metode Pembayaran (BCA / DANA)</label>
+            <select id="bill-metode" onchange="renderInvoicePreview()" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-bold bg-white">
+              <option value="Transfer Rekening BCA">Transfer Rekening BCA</option>
+              <option value="E-Wallet DANA">E-Wallet DANA</option>
+            </select>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button onclick="sendWhatsAppInvoice()" class="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-extrabold py-3 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-xs">
+              <i class="ph-fill ph-whatsapp-logo text-base"></i> Kirim ke WA
+            </button>
+            <button onclick="recordPaymentFromInvoice()" class="bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-extrabold py-3 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5">
+              <i class="ph-bold ph-check-circle text-base"></i> Catat Rekap
+            </button>
+          </div>
+        </div>
+
+        <!-- Pratinjau Invoice Mobile -->
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold text-slate-700">Pratinjau Invoice</span>
+            <button onclick="printElement('invoice-preview-box')" class="text-xs font-bold text-indigo-600 flex items-center gap-1">
+              <i class="ph-bold ph-printer"></i> Cetak / PDF
+            </button>
+          </div>
+          <div id="invoice-preview-box" class="border border-slate-200 rounded-xl p-4 bg-slate-50/40"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: BAST ONLINE (BARCODE QR TANPA TTD & TANPA METERAN AIR) ==================== -->
+      <section id="tab-bast" class="tab-content hidden space-y-4">
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <label class="text-xs font-extrabold text-slate-700">Pilih Unit:</label>
+            <select id="bast-pintu" onchange="renderBAST()" class="flex-1 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold bg-white">
+              <option value="1">Pintu 01</option>
+              <option value="2">Pintu 02</option>
+              <option value="3">Pintu 03</option>
+              <option value="4">Pintu 04</option>
+            </select>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="approveBASTOnline()" class="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-extrabold py-2.5 px-3 rounded-xl flex items-center justify-center gap-1">
+              <i class="ph-bold ph-qr-code text-base"></i> Sahkan BAST QR
+            </button>
+            <button onclick="printElement('bast-document')" class="bg-slate-900 hover:bg-slate-800 active:scale-95 text-white text-xs font-extrabold py-2.5 px-3 rounded-xl flex items-center justify-center gap-1">
+              <i class="ph-bold ph-printer text-base"></i> Cetak / PDF
+            </button>
+          </div>
+        </div>
+
+        <!-- Dokumen BAST Online -->
+        <div id="bast-document" class="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs"></div>
+      </section>
+
+      <!-- ==================== TAB 5: KOMPLAIN & PERATURAN ==================== -->
+      <section id="tab-komplain" class="tab-content hidden space-y-4">
+        <!-- Form Komplain -->
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-3">
+          <h2 class="font-extrabold text-base text-slate-900">Catat Komplain / Keluhan</h2>
+          <form onsubmit="addComplaint(event)" class="space-y-3">
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Pintu</label>
+                <select id="comp-pintu" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold bg-white">
+                  <option value="1">Pintu 01</option>
+                  <option value="2">Pintu 02</option>
+                  <option value="3">Pintu 03</option>
+                  <option value="4">Pintu 04</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Kategori</label>
+                <select id="comp-kategori" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold bg-white">
+                  <option value="Air / Keran / Pompa">Air / Keran</option>
+                  <option value="Listrik / Lampu">Listrik / Lampu</option>
+                  <option value="Atap / Bocor">Atap / Bocor</option>
+                  <option value="Kunci / Pintu">Kunci / Pintu</option>
+                  <option value="Kebersihan">Kebersihan</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Detail Keluhan Penghuni</label>
+              <textarea id="comp-detail" rows="2" required placeholder="Tuliskan keluhan perbaikan..." class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"></textarea>
+            </div>
+            <button type="submit" class="w-full bg-amber-500 hover:bg-amber-600 active:scale-95 text-slate-950 font-extrabold py-2.5 rounded-xl text-xs">
+              + Simpan Keluhan
+            </button>
+          </form>
+
+          <div id="complaints-list" class="space-y-2.5 pt-2"></div>
+        </div>
+
+        <!-- Peraturan & Kirim Peringatan WA -->
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="font-extrabold text-base text-slate-900">Peraturan & Peringatan</h2>
+            <button onclick="openWarningModal()" class="bg-rose-600 hover:bg-rose-700 active:scale-95 text-white text-[11px] font-extrabold px-3 py-1.5 rounded-xl flex items-center gap-1">
+              <i class="ph-fill ph-whatsapp-logo"></i> Peringatan WA
+            </button>
+          </div>
+          <ol class="space-y-2 text-xs text-slate-700 list-decimal pl-4 leading-relaxed">
+            <li>Pembayaran sewa dilakukan paling lambat sesuai tanggal jatuh tempo melalui <strong>Rekening BCA</strong> atau <strong>E-Wallet DANA</strong>.</li>
+            <li>Tamu menginap lebih dari 1x24 jam wajib melapor kepada pemilik kontrakan.</li>
+            <li>Menjaga ketenangan dan tidak membuat kegaduhan di atas pukul 22.00 WIB.</li>
+            <li>Dilarang menyimpan barang berbahaya, mudah terbakar, miras, atau narkotika.</li>
+            <li>Kerusakan fasilitas akibat kelalaian penyewa wajib diperbaiki oleh penyewa.</li>
+            <li>Pemberitahuan berhenti menyewa minimal 14 hari sebelum jatuh tempo berikutnya.</li>
+          </ol>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- FIXED BOTTOM NAVIGATION BAR (5 MENU MOBILE APP) -->
+    <nav class="bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 py-1.5 grid grid-cols-5 shrink-0 z-20 no-print">
+      <button onclick="switchTab('dashboard')" data-tab="dashboard" class="mob-tab-btn py-1.5 rounded-xl flex flex-col items-center justify-center text-emerald-600 font-bold transition">
+        <i class="ph-fill ph-squares-four text-xl"></i>
+        <span class="text-[10px] mt-0.5">Rekap</span>
+      </button>
+      <button onclick="switchTab('registrasi')" data-tab="registrasi" class="mob-tab-btn py-1.5 rounded-xl flex flex-col items-center justify-center text-slate-400 font-medium transition">
+        <i class="ph-bold ph-identification-card text-xl"></i>
+        <span class="text-[10px] mt-0.5">Daftar</span>
+      </button>
+      <button onclick="switchTab('tagihan')" data-tab="tagihan" class="mob-tab-btn py-1.5 rounded-xl flex flex-col items-center justify-center text-slate-400 font-medium transition">
+        <i class="ph-bold ph-receipt text-xl"></i>
+        <span class="text-[10px] mt-0.5">Tagihan</span>
+      </button>
+      <button onclick="switchTab('bast')" data-tab="bast" class="mob-tab-btn py-1.5 rounded-xl flex flex-col items-center justify-center text-slate-400 font-medium transition">
+        <i class="ph-bold ph-qr-code text-xl"></i>
+        <span class="text-[10px] mt-0.5">BAST QR</span>
+      </button>
+      <button onclick="switchTab('komplain')" data-tab="komplain" class="mob-tab-btn py-1.5 rounded-xl flex flex-col items-center justify-center text-slate-400 font-medium transition">
+        <i class="ph-bold ph-wrench text-xl"></i>
+        <span class="text-[10px] mt-0.5">Komplain</span>
+      </button>
+    </nav>
+
+    <!-- ==================== BOTTOM SHEET POPUP: JATUH TEMPO 1x SEHARI + KIRIM WA ==================== -->
+    <div id="due-modal" class="absolute inset-0 bg-slate-900/70 backdrop-blur-xs z-50 hidden items-end justify-center no-print">
+      <div class="bg-white w-full rounded-t-[28px] p-5 shadow-2xl border-t border-slate-200 animate-slide-up max-h-[85%] flex flex-col">
+        <div class="w-10 h-1.5 bg-slate-300 rounded-full mx-auto mb-3"></div>
+        <div class="flex items-start justify-between gap-2 mb-3">
+          <div>
+            <span class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">
+              Pengingat Harian (1x / Hari)
+            </span>
+            <h3 class="font-extrabold text-base text-slate-900 mt-1">Tagihan Jatuh Tempo Belum Lunas</h3>
+            <p class="text-[11px] text-slate-500">Klik tombol Kirim WA untuk mengirim pesan penagihan otomatis.</p>
+          </div>
+          <button onclick="closeDueModal()" class="p-1.5 rounded-full bg-slate-100 text-slate-600">
+            <i class="ph-bold ph-x text-base"></i>
+          </button>
+        </div>
+
+        <div id="due-list-container" class="space-y-2.5 overflow-y-auto no-scrollbar pr-0.5 flex-1"></div>
+
+        <button onclick="closeDueModal()" class="mt-4 w-full bg-slate-900 text-white text-xs font-extrabold py-3 rounded-2xl">
+          Tutup Pengingat Hari Ini
+        </button>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL PENGATURAN REKENING BCA & DANA ==================== -->
+    <div id="settings-modal" class="absolute inset-0 bg-slate-900/70 backdrop-blur-xs z-50 hidden items-end sm:items-center justify-center p-3 no-print">
+      <div class="bg-white w-full rounded-3xl p-5 shadow-2xl animate-slide-up space-y-3.5">
+        <div>
+          <h3 class="font-extrabold text-base text-slate-900">Rekening Pembayaran Resmi</h3>
+          <p class="text-[11px] text-slate-500">Hanya melayani Transfer Rekening BCA & E-Wallet DANA.</p>
+        </div>
+        <div class="space-y-2.5">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Nama Pemilik / Pengelola</label>
+            <input type="text" id="set-owner" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">No. Rekening BCA & Atas Nama</label>
+            <input type="text" id="set-bca" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">No. E-Wallet DANA & Atas Nama</label>
+            <input type="text" id="set-dana" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button onclick="closeSettingsModal()" class="py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Batal</button>
+          <button onclick="saveSettings()" class="py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">Simpan</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL LIHAT FOTO KTP & KK ==================== -->
+    <div id="doc-modal" class="absolute inset-0 bg-slate-900/75 backdrop-blur-xs z-50 hidden items-end sm:items-center justify-center p-3 no-print">
+      <div class="bg-white w-full rounded-3xl p-5 shadow-2xl animate-slide-up max-h-[85%] overflow-y-auto no-scrollbar space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 id="doc-modal-title" class="font-extrabold text-sm text-slate-900">Dokumen Identitas</h3>
+          <button onclick="closeDocModal()" class="p-1.5 rounded-full bg-slate-100 text-slate-600">
+            <i class="ph-bold ph-x"></i>
+          </button>
+        </div>
+        <div class="space-y-3">
+          <div>
+            <p class="text-[11px] font-bold text-slate-600 mb-1">Foto KTP</p>
+            <img id="doc-modal-ktp" src="" alt="KTP" class="w-full rounded-xl border border-slate-200 object-contain max-h-48 bg-slate-50" />
+          </div>
+          <div>
+            <p class="text-[11px] font-bold text-slate-600 mb-1">Foto Kartu Keluarga (KK)</p>
+            <img id="doc-modal-kk" src="" alt="KK" class="w-full rounded-xl border border-slate-200 object-contain max-h-48 bg-slate-50" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL KIRIM SURAT PERINGATAN WA ==================== -->
+    <div id="warning-modal" class="absolute inset-0 bg-slate-900/70 backdrop-blur-xs z-50 hidden items-end sm:items-center justify-center p-3 no-print">
+      <div class="bg-white w-full rounded-3xl p-5 shadow-2xl animate-slide-up space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="font-extrabold text-base text-slate-900">Kirim Peringatan via WA</h3>
+          <button onclick="closeWarningModal()" class="p-1.5 rounded-full bg-slate-100 text-slate-600"><i class="ph-bold ph-x"></i></button>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Pilih Penghuni</label>
+          <select id="warn-door-select" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold bg-white"></select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Isi Pesan Peringatan</label>
+          <textarea id="warn-message-text" rows="3" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs">Mohon segera menyelesaikan pembayaran sewa kontrakan yang telah memasuki tanggal jatuh tempo. Terima kasih.</textarea>
+        </div>
+        <button onclick="submitWarningWA()" class="w-full bg-rose-600 hover:bg-rose-700 text-white font-extrabold py-3 rounded-2xl text-xs flex items-center justify-center gap-1.5">
+          <i class="ph-fill ph-whatsapp-logo text-base"></i> Kirim Pesan Peringatan WA
+        </button>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL KONFIRMASI AKSI (PENGGANTI confirm()) ==================== -->
+    <div id="confirm-modal" class="absolute inset-0 bg-slate-900/70 backdrop-blur-xs z-[60] hidden items-center justify-center p-4 no-print">
+      <div class="bg-white w-full max-w-xs rounded-3xl p-5 shadow-2xl animate-slide-up space-y-3 text-center">
+        <div id="confirm-icon" class="w-11 h-11 rounded-2xl bg-emerald-100 text-emerald-600 mx-auto flex items-center justify-center text-xl">
+          <i class="ph-bold ph-question"></i>
+        </div>
+        <h3 id="confirm-title" class="font-extrabold text-sm text-slate-900">Konfirmasi</h3>
+        <p id="confirm-desc" class="text-xs text-slate-600 leading-relaxed"></p>
+        <div id="confirm-buttons" class="grid grid-cols-2 gap-2 pt-1"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- AREA KHUSUS CETAK -->
+  <div id="print-area" class="hidden"></div>
+
+  <script>
+    // ==================== STATE & LOCALSTORAGE ====================
+    const STORAGE_KEY = 'kontrakan_4p_mobile_v1';
+    const POPUP_DATE_KEY = 'kontrakan_4p_mobile_last_popup';
+
+    const defaultState = {
+      settings: {
+        owner: 'H. Ahmad Suryadi',
+        bca: '1234567890 a.n. Ahmad Suryadi',
+        dana: '0812-3456-7890 a.n. Ahmad Suryadi'
+      },
+      doors: [
+        {
+          door: 1,
+          occupied: true,
+          name: 'Rizky Pratama',
+          wa: '081298765432',
+          nik: '3275011205940002',
+          moveIn: '2026-01-05',
+          dueDay: 5,
+          rent: 850000,
+          ktpImg: '',
+          kkImg: '',
+          bastApproved: true,
+          bastCode: 'BAST-P01-20260105-SAH',
+          bastDate: '2026-01-05'
+        },
+        {
+          door: 2,
+          occupied: true,
+          name: 'Siti Aminah',
+          wa: '085711223344',
+          nik: '3275024508960005',
+          moveIn: '2026-02-10',
+          dueDay: 10,
+          rent: 850000,
+          ktpImg: '',
+          kkImg: '',
+          bastApproved: true,
+          bastCode: 'BAST-P02-20260210-SAH',
+          bastDate: '2026-02-10'
+        },
+        {
+          door: 3,
+          occupied: false,
+          name: '',
+          wa: '',
+          nik: '',
+          moveIn: '',
+          dueDay: 5,
+          rent: 850000,
+          ktpImg: '',
+          kkImg: '',
+          bastApproved: false,
+          bastCode: '',
+          bastDate: ''
+        },
+        {
+          door: 4,
+          occupied: false,
+          name: '',
+          wa: '',
+          nik: '',
+          moveIn: '',
+          dueDay: 5,
+          rent: 850000,
+          ktpImg: '',
+          kkImg: '',
+          bastApproved: false,
+          bastCode: '',
+          bastDate: ''
+        }
+      ],
+      payments: [
+        {
+          id: 'INV-202612-01',
+          date: '2026-12-04',
+          door: 1,
+          tenant: 'Rizky Pratama',
+          period: '2026-12',
+          method: 'Transfer Rekening BCA',
+          amount: 850000
+        }
+      ],
+      complaints: [
+        {
+          id: 101,
+          door: 2,
+          category: 'Air / Keran / Pompa',
+          detail: 'Keran kamar mandi sedikit menetes saat ditutup rapat.',
+          date: '2026-12-11',
+          status: 'Proses'
+        }
+      ]
+    };
+
+    let appState = JSON.parse(localStorage.getItem(STORAGE_KEY)) || defaultState;
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      renderAll();
+    }
+
+    // ==================== HELPER & TOAST ====================
+    function showToast(msg, type = 'success') {
+      const box = document.getElementById('toast-box');
+      const el = document.createElement('div');
+      const bg = type === 'error' ? 'bg-rose-600' : type === 'info' ? 'bg-slate-800' : 'bg-emerald-600';
+      el.className = `${bg} text-white text-xs font-bold px-4 py-3 rounded-2xl shadow-lg flex items-center gap-2 animate-slide-up`;
+      el.innerHTML = `<i class="ph-fill ${type === 'error' ? 'ph-warning-circle' : 'ph-check-circle'} text-base shrink-0"></i><span>${msg}</span>`;
+      box.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.2s';
+        setTimeout(() => el.remove(), 220);
+      }, 2800);
+    }
+
+    function openCustomConfirm({ title, desc, buttons }) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-desc').textContent = desc;
+      const btnContainer = document.getElementById('confirm-buttons');
+      btnContainer.innerHTML = '';
+      buttons.forEach(b => {
+        const btn = document.createElement('button');
+        btn.className = b.className;
+        btn.textContent = b.label;
+        btn.onclick = () => {
+          closeCustomConfirm();
+          if (b.onClick) b.onClick();
+        };
+        btnContainer.appendChild(btn);
+      });
+      const m = document.getElementById('confirm-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeCustomConfirm() {
+      const m = document.getElementById('confirm-modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function formatRupiah(num) {
+      return 'Rp ' + Number(num || 0).toLocaleString('id-ID');
+    }
+
+    function getCurrentPeriod() {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    }
+
+    function getTodayString() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function formatWaNumber(phone) {
+      let clean = String(phone || '').replace(/\D/g, '');
+      if (clean.startsWith('0')) clean = '62' + clean.slice(1);
+      if (!clean.startsWith('62')) clean = '62' + clean;
+      return clean;
+    }
+
+    // ==================== NAVIGATION ====================
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+      document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+
+      document.querySelectorAll('.mob-tab-btn').forEach(btn => {
+        const icon = btn.querySelector('i');
+        if (btn.dataset.tab === tabName) {
+          btn.classList.add('text-emerald-600', 'font-bold');
+          btn.classList.remove('text-slate-400', 'font-medium');
+          if (icon) icon.className = icon.className.replace('ph-bold', 'ph-fill');
+        } else {
+          btn.classList.remove('text-emerald-600', 'font-bold');
+          btn.classList.add('text-slate-400', 'font-medium');
+          if (icon) icon.className = icon.className.replace('ph-fill', 'ph-bold');
+        }
+      });
+
+      document.getElementById('mobile-scroll-body').scrollTo({ top: 0, behavior: 'smooth' });
+
+      if (tabName === 'tagihan') {
+        populateBillingDoors();
+        renderInvoicePreview();
+      }
+      if (tabName === 'bast') {
+        renderBAST();
+      }
+    }
+
+    // ==================== NOTIFIKASI JATUH TEMPO (1x SEHARI + KIRIM WA) ====================
+    function getUnpaidDoorsForPeriod(period) {
+      const todayDay = new Date().getDate();
+      return appState.doors.filter(d => {
+        if (!d.occupied) return false;
+        const paid = appState.payments.some(p => p.door === d.door && p.period === period);
+        return !paid;
+      }).map(d => ({
+        ...d,
+        isOverdue: todayDay >= d.dueDay
+      }));
+    }
+
+    function buildWhatsAppReminderUrl(doorObj, period) {
+      const waNum = formatWaNumber(doorObj.wa);
+      const text = `Halo Kak *${doorObj.name}* (Penghuni Kontrakan Pintu 0${doorObj.door}),\n\n` +
+        `Kami mengingatkan tagihan sewa kontrakan periode *${period}* sebesar *${formatRupiah(doorObj.rent)}* (Jatuh tempo setiap tanggal ${doorObj.dueDay}).\n\n` +
+        `Pembayaran hanya melalui:\n` +
+        `🏦 *BCA*: ${appState.settings.bca}\n` +
+        `📱 *DANA*: ${appState.settings.dana}\n\n` +
+        `Mohon kirimkan bukti transfer setelah melakukan pembayaran. Terima kasih.\n` +
+        `_${appState.settings.owner}_`;
+      return `https://wa.me/${waNum}?text=${encodeURIComponent(text)}`;
+    }
+
+    function showDuePopup(force = false) {
+      const period = getCurrentPeriod();
+      const unpaidList = getUnpaidDoorsForPeriod(period);
+      document.getElementById('due-badge').textContent = unpaidList.length;
+
+      if (unpaidList.length === 0) {
+        if (force) showToast('Semua pintu terisi sudah melunasi tagihan bulan ini!', 'success');
+        return;
+      }
+
+      // Peringatan jatuh tempo otomatis hanya muncul 1 hari sekali apabila belum dibayar
+      const today = getTodayString();
+      const lastShown = localStorage.getItem(POPUP_DATE_KEY);
+      if (!force && lastShown === today) {
+        return;
+      }
+      localStorage.setItem(POPUP_DATE_KEY, today);
+
+      const container = document.getElementById('due-list-container');
+      container.innerHTML = unpaidList.map(d => {
+        const waLink = buildWhatsAppReminderUrl(d, period);
+        return `
+          <div class="p-3.5 rounded-2xl border ${d.isOverdue ? 'bg-rose-50 border-rose-200' : 'bg-amber-50 border-amber-200'} space-y-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <span class="font-extrabold text-slate-900 text-xs">Pintu 0${d.door} • ${d.name}</span>
+                </div>
+                <p class="text-xs text-slate-600 mt-0.5">Tagihan ${period}: <strong class="text-slate-900">${formatRupiah(d.rent)}</strong></p>
+                <p class="text-[11px] text-slate-500">WA: ${d.wa}</p>
+              </div>
+              <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full shrink-0 ${d.isOverdue ? 'bg-rose-600 text-white' : 'bg-amber-500 text-slate-950'}">
+                ${d.isOverdue ? 'Jatuh Tempo Tgl ' + d.dueDay : 'Tempo Tgl ' + d.dueDay}
+              </span>
+            </div>
+            <a href="${waLink}" target="_blank" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold py-2.5 px-3 rounded-xl flex items-center justify-center gap-1.5 shadow-xs">
+              <i class="ph-fill ph-whatsapp-logo text-base"></i> Kirim Tagihan via WhatsApp
+            </a>
+          </div>
+        `;
+      }).join('');
+
+      const modal = document.getElementById('due-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeDueModal() {
+      const modal = document.getElementById('due-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    // ==================== DASHBOARD RENDER ====================
+    function renderDashboard() {
+      const period = getCurrentPeriod();
+      document.getElementById('header-period-pill').textContent = period;
+
+      const occupiedCount = appState.doors.filter(d => d.occupied).length;
+      const monthPayments = appState.payments.filter(p => p.period === period);
+      const totalIncome = monthPayments.reduce((acc, cur) => acc + Number(cur.amount), 0);
+
+      const unpaidDoors = getUnpaidDoorsForPeriod(period);
+      const totalArrears = unpaidDoors.reduce((acc, cur) => acc + Number(cur.rent), 0);
+      const activeComplaints = appState.complaints.filter(c => c.status !== 'Selesai').length;
+
+      document.getElementById('stat-terisi').textContent = `${occupiedCount} / 4 Pintu`;
+      document.getElementById('stat-pemasukan').textContent = formatRupiah(totalIncome);
+      document.getElementById('stat-tunggakan').textContent = formatRupiah(totalArrears);
+      document.getElementById('stat-komplain').textContent = `${activeComplaints} Keluhan`;
+      document.getElementById('due-badge').textContent = unpaidDoors.length;
+
+      // Render Kartu 4 Pintu Kontrakan
+      const grid = document.getElementById('doors-grid');
+      grid.innerHTML = appState.doors.map(d => {
+        if (!d.occupied) {
+          return `
+            <div class="bg-white p-4 rounded-2xl border border-dashed border-slate-300 flex items-center justify-between gap-2">
+              <div>
+                <span class="text-[11px] font-extrabold uppercase text-slate-400">Pintu 0${d.door}</span>
+                <h3 class="font-bold text-slate-800 text-sm">Unit Kosong</h3>
+                <p class="text-[11px] text-slate-500">Tarif: ${formatRupiah(d.rent)} / bln</p>
+              </div>
+              <button onclick="goToRegister(${d.door})" class="bg-emerald-50 hover:bg-emerald-100 active:scale-95 text-emerald-700 font-extrabold text-xs px-3.5 py-2.5 rounded-xl border border-emerald-200 transition">
+                + Daftar
+              </button>
+            </div>
+          `;
+        }
+
+        const isPaid = appState.payments.some(p => p.door === d.door && p.period === period);
+        const waUrl = buildWhatsAppReminderUrl(d, period);
+
+        return `
+          <div class="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="bg-slate-900 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-lg">Pintu 0${d.door}</span>
+                  <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${isPaid ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
+                    ${isPaid ? 'LUNAS' : 'BELUM BAYAR'}
+                  </span>
+                </div>
+                <h3 class="font-extrabold text-slate-900 text-sm mt-1.5 truncate">${d.name}</h3>
+                <p class="text-[11px] text-slate-500">WA: ${d.wa} • Tempo Tgl ${d.dueDay}</p>
+              </div>
+              <div class="text-right shrink-0">
+                <p class="font-extrabold text-slate-900 text-xs">${formatRupiah(d.rent)}</p>
+                <p class="text-[10px] text-slate-400">/ bulan</p>
+              </div>
+            </div>
+
+            <div class="pt-2.5 border-t border-slate-100 flex flex-wrap items-center gap-1.5">
+              ${!isPaid ? `
+                <a href="${waUrl}" target="_blank" class="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-[11px] font-extrabold px-3 py-2 rounded-xl flex items-center gap-1">
+                  <i class="ph-fill ph-whatsapp-logo text-sm"></i> Tagih WA
+                </a>
+                <button onclick="quickPay(${d.door})" class="bg-slate-900 hover:bg-slate-800 active:scale-95 text-white text-[11px] font-extrabold px-3 py-2 rounded-xl">
+                  ✅ Lunas
+                </button>
+              ` : ''}
+              <button onclick="viewTenantDocs(${d.door})" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold px-2.5 py-2 rounded-xl">
+                🪪 KTP/KK
+              </button>
+              <button onclick="openBastForDoor(${d.door})" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold px-2.5 py-2 rounded-xl">
+                📲 BAST QR
+              </button>
+              <button onclick="checkoutTenant(${d.door})" class="ml-auto text-rose-600 text-[11px] font-bold px-2 py-1.5">
+                Kosongkan
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // Render Daftar Rekap Pembayaran Mobile
+      const rekapList = document.getElementById('rekap-list');
+      if (appState.payments.length === 0) {
+        rekapList.innerHTML = `<p class="p-5 text-center text-xs text-slate-400">Belum ada pembayaran tercatat.</p>`;
+      } else {
+        rekapList.innerHTML = [...appState.payments].reverse().map(p => `
+          <div class="p-3.5 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="font-extrabold text-xs text-slate-900">Pintu 0${p.door}</span>
+                <span class="text-xs text-slate-600 truncate">• ${p.tenant}</span>
+              </div>
+              <div class="text-[11px] text-slate-500 mt-0.5">
+                ${p.date} • <span class="font-semibold ${p.method.includes('BCA') ? 'text-blue-700' : 'text-sky-600'}">${p.method}</span>
+              </div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="font-extrabold text-xs text-emerald-600">${formatRupiah(p.amount)}</div>
+              <button onclick="deletePayment('${p.id}')" class="text-[10px] font-semibold text-rose-500 mt-0.5">Hapus</button>
+            </div>
+          </div>
+        `).join('');
+      }
+    }
+
+    // ==================== IMAGE COMPRESSION & REGISTRATION ====================
+    function compressImageToBase64(file, callback) {
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const img = new Image();
+        img.onload = function() {
+          const canvas = document.createElement('canvas');
+          const maxW = 680;
+          const scale = Math.min(1, maxW / img.width);
+          canvas.width = img.width * scale;
+          canvas.height = img.height * scale;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          callback(canvas.toDataURL('image/jpeg', 0.7));
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function previewImage(input, previewDivId) {
+      const div = document.getElementById(previewDivId);
+      if (input.files && input.files[0]) {
+        compressImageToBase64(input.files[0], (base64) => {
+          div.querySelector('img').src = base64;
+          div.dataset.base64 = base64;
+          div.classList.remove('hidden');
+        });
+      }
+    }
+
+    function handleRegisterTenant(e) {
+      e.preventDefault();
+      const doorNum = Number(document.getElementById('reg-pintu').value);
+      const ktpBase64 = document.getElementById('preview-ktp').dataset.base64;
+      const kkBase64 = document.getElementById('preview-kk').dataset.base64;
+
+      if (!ktpBase64 || !kkBase64) {
+        showToast('Foto KTP dan Kartu Keluarga (KK) wajib diunggah!', 'error');
+        return;
+      }
+
+      const moveIn = document.getElementById('reg-masuk').value;
+      const bastCode = `BAST-P0${doorNum}-${moveIn.replace(/-/g, '')}-${Math.floor(1000 + Math.random() * 9000)}`;
+
+      const idx = appState.doors.findIndex(d => d.door === doorNum);
+      appState.doors[idx] = {
+        door: doorNum,
+        occupied: true,
+        name: document.getElementById('reg-nama').value.trim(),
+        wa: document.getElementById('reg-wa').value.trim(),
+        nik: document.getElementById('reg-nik').value.trim(),
+        moveIn: moveIn,
+        dueDay: Number(document.getElementById('reg-tempo').value),
+        rent: Number(document.getElementById('reg-sewa').value),
+        ktpImg: ktpBase64,
+        kkImg: kkBase64,
+        bastApproved: true,
+        bastCode: bastCode,
+        bastDate: moveIn
+      };
+
+      saveState();
+      e.target.reset();
+      document.getElementById('preview-ktp').classList.add('hidden');
+      document.getElementById('preview-kk').classList.add('hidden');
+      delete document.getElementById('preview-ktp').dataset.base64;
+      delete document.getElementById('preview-kk').dataset.base64;
+
+      showToast(`Penyewa Pintu 0${doorNum} tersimpan & BAST QR terbit!`, 'success');
+      openBastForDoor(doorNum);
+    }
+
+    function goToRegister(doorNum) {
+      switchTab('registrasi');
+      document.getElementById('reg-pintu').value = doorNum;
+      document.getElementById('reg-masuk').value = getTodayString();
+    }
+
+    function viewTenantDocs(doorNum) {
+      const d = appState.doors.find(item => item.door === doorNum);
+      document.getElementById('doc-modal-title').textContent = `KTP & KK • Pintu 0${d.door} (${d.name})`;
+      document.getElementById('doc-modal-ktp').src = d.ktpImg || 'https://placehold.co/400x240/e2e8f0/334155?text=KTP+Terverifikasi';
+      document.getElementById('doc-modal-kk').src = d.kkImg || 'https://placehold.co/400x240/e2e8f0/334155?text=KK+Terverifikasi';
+      const modal = document.getElementById('doc-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeDocModal() {
+      const modal = document.getElementById('doc-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function checkoutTenant(doorNum) {
+      openCustomConfirm({
+        title: `Kosongkan Pintu 0${doorNum}?`,
+        desc: 'Data penyewa saat ini pada pintu tersebut akan dihapus dan unit menjadi kosong.',
+        buttons: [
+          {
+            label: 'Batal',
+            className: 'py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold'
+          },
+          {
+            label: 'Kosongkan',
+            className: 'py-2.5 rounded-xl bg-rose-600 text-white text-xs font-extrabold',
+            onClick: () => {
+              const idx = appState.doors.findIndex(d => d.door === doorNum);
+              appState.doors[idx] = {
+                door: doorNum,
+                occupied: false,
+                name: '',
+                wa: '',
+                nik: '',
+                moveIn: '',
+                dueDay: 5,
+                rent: 850000,
+                ktpImg: '',
+                kkImg: '',
+                bastApproved: false,
+                bastCode: '',
+                bastDate: ''
+              };
+              saveState();
+              showToast(`Pintu 0${doorNum} telah dikosongkan.`, 'info');
+            }
+          }
+        ]
+      });
+    }
+
+    // ==================== PENAGIHAN & INVOICE (TANPA IURAN RT, BCA & DANA ONLY) ====================
+    function populateBillingDoors() {
+      const select = document.getElementById('bill-pintu');
+      select.innerHTML = appState.doors.map(d =>
+        `<option value="${d.door}">Pintu 0${d.door} — ${d.occupied ? d.name : '(Kosong)'}</option>`
+      ).join('');
+      if (!document.getElementById('bill-periode').value) {
+        document.getElementById('bill-periode').value = getCurrentPeriod();
+      }
+      loadTenantForBilling();
+    }
+
+    function loadTenantForBilling() {
+      const doorNum = Number(document.getElementById('bill-pintu').value);
+      const d = appState.doors.find(item => item.door === doorNum);
+      document.getElementById('bill-sewa').value = d ? d.rent : 850000;
+      renderInvoicePreview();
+    }
+
+    function renderInvoicePreview() {
+      const doorNum = Number(document.getElementById('bill-pintu').value || 1);
+      const d = appState.doors.find(item => item.door === doorNum);
+      const period = document.getElementById('bill-periode').value || getCurrentPeriod();
+      const status = document.getElementById('bill-status').value;
+      const sewa = Number(document.getElementById('bill-sewa').value || 0);
+      const tambahan = Number(document.getElementById('bill-tambahan').value || 0);
+      const metode = document.getElementById('bill-metode').value;
+      const total = sewa + tambahan;
+
+      const rekInfo = metode.includes('BCA')
+        ? `Bank BCA: <strong>${appState.settings.bca}</strong>`
+        : `E-Wallet DANA: <strong>${appState.settings.dana}</strong>`;
+
+      document.getElementById('invoice-preview-box').innerHTML = `
+        <div class="flex justify-between items-start border-b border-slate-200 pb-3">
+          <div>
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">INVOICE KONTRAKAN</span>
+            <h3 class="text-base font-extrabold text-slate-900">Kontrakan 4 Pintu</h3>
+            <p class="text-[11px] text-slate-500">${appState.settings.owner}</p>
+          </div>
+          <div class="text-right">
+            <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${status === 'LUNAS' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
+              ${status}
+            </span>
+            <p class="text-[11px] text-slate-500 mt-1">Periode: <strong>${period}</strong></p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 py-3 text-xs border-b border-slate-200">
+          <div>
+            <p class="text-[10px] text-slate-400">Penyewa:</p>
+            <p class="font-bold text-slate-800">${d.occupied ? d.name : 'Calon Penyewa'}</p>
+            <p class="text-[11px] text-slate-600">Pintu 0${d.door}</p>
+          </div>
+          <div class="text-right">
+            <p class="text-[10px] text-slate-400">Jatuh Tempo:</p>
+            <p class="font-bold text-slate-800">Tgl ${d.dueDay} / Bln</p>
+            <p class="text-[11px] text-slate-500">${getTodayString()}</p>
+          </div>
+        </div>
+
+        <div class="py-3 space-y-1.5 text-xs border-b border-slate-200">
+          <div class="flex justify-between">
+            <span class="text-slate-600">Sewa Pintu 0${d.door} (${period})</span>
+            <span class="font-bold text-slate-900">${formatRupiah(sewa)}</span>
+          </div>
+          ${tambahan > 0 ? `
+          <div class="flex justify-between">
+            <span class="text-slate-600">Biaya Tambahan / Listrik</span>
+            <span class="font-bold text-slate-900">${formatRupiah(tambahan)}</span>
+          </div>` : ''}
+          <div class="flex justify-between pt-2 border-t border-slate-200 text-sm font-extrabold">
+            <span>TOTAL TAGIHAN</span>
+            <span class="text-emerald-700">${formatRupiah(total)}</span>
+          </div>
+        </div>
+
+        <div class="pt-3 text-[11px] text-slate-700 space-y-1">
+          <p class="font-bold text-slate-900">Pembayaran Resmi (Hanya BCA & DANA):</p>
+          <p>${rekInfo}</p>
+          <p class="text-[10px] text-slate-400">*Tagihan ini tidak termasuk iuran RT.</p>
+        </div>
+      `;
+    }
+
+    function sendWhatsAppInvoice() {
+      const doorNum = Number(document.getElementById('bill-pintu').value);
+      const d = appState.doors.find(item => item.door === doorNum);
+      if (!d || !d.occupied) {
+        showToast('Pintu ini belum memiliki penyewa terdaftar.', 'error');
+        return;
+      }
+      const period = document.getElementById('bill-periode').value;
+      const sewa = Number(document.getElementById('bill-sewa').value || 0);
+      const tambahan = Number(document.getElementById('bill-tambahan').value || 0);
+      const total = sewa + tambahan;
+      const waNum = formatWaNumber(d.wa);
+
+      const msg = `*INVOICE KONTRAKAN 4 PINTU*\n` +
+        `Halo Kak *${d.name}* (Pintu 0${d.door}),\n\n` +
+        `Rincian tagihan kontrakan periode *${period}*:\n` +
+        `• Sewa Kontrakan: ${formatRupiah(sewa)}\n` +
+        (tambahan > 0 ? `• Biaya Tambahan/Listrik: ${formatRupiah(tambahan)}\n` : '') +
+        `• *Total Bayar: ${formatRupiah(total)}*\n\n` +
+        `Pembayaran hanya melalui:\n` +
+        `🏦 *BCA*: ${appState.settings.bca}\n` +
+        `📱 *DANA*: ${appState.settings.dana}\n\n` +
+        `Terima kasih.`;
+
+      window.open(`https://wa.me/${waNum}?text=${encodeURIComponent(msg)}`, '_blank');
+    }
+
+    function recordPaymentFromInvoice() {
+      const doorNum = Number(document.getElementById('bill-pintu').value);
+      const d = appState.doors.find(item => item.door === doorNum);
+      if (!d || !d.occupied) {
+        showToast('Pintu ini masih kosong!', 'error');
+        return;
+      }
+      const period = document.getElementById('bill-periode').value;
+      const sewa = Number(document.getElementById('bill-sewa').value || 0);
+      const tambahan = Number(document.getElementById('bill-tambahan').value || 0);
+      const metode = document.getElementById('bill-metode').value;
+
+      appState.payments.push({
+        id: 'INV-' + Date.now(),
+        date: getTodayString(),
+        door: doorNum,
+        tenant: d.name,
+        period: period,
+        method: metode,
+        amount: sewa + tambahan
+      });
+      saveState();
+      showToast(`Pembayaran Pintu 0${doorNum} (${metode}) masuk rekap!`, 'success');
+      switchTab('dashboard');
+    }
+
+    function quickPay(doorNum) {
+      const d = appState.doors.find(item => item.door === doorNum);
+      openCustomConfirm({
+        title: `Pilih Metode Pelunasan Pintu 0${doorNum}`,
+        desc: `Nominal ${formatRupiah(d.rent)} untuk ${d.name} (${getCurrentPeriod()})`,
+        buttons: [
+          {
+            label: '🏦 Transfer BCA',
+            className: 'py-2.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold',
+            onClick: () => {
+              appState.payments.push({
+                id: 'INV-' + Date.now(),
+                date: getTodayString(),
+                door: doorNum,
+                tenant: d.name,
+                period: getCurrentPeriod(),
+                method: 'Transfer Rekening BCA',
+                amount: d.rent
+              });
+              saveState();
+              showToast(`Pelunasan BCA Pintu 0${doorNum} dicatat!`, 'success');
+            }
+          },
+          {
+            label: '📱 E-Wallet DANA',
+            className: 'py-2.5 rounded-xl bg-sky-500 text-white text-xs font-extrabold',
+            onClick: () => {
+              appState.payments.push({
+                id: 'INV-' + Date.now(),
+                date: getTodayString(),
+                door: doorNum,
+                tenant: d.name,
+                period: getCurrentPeriod(),
+                method: 'E-Wallet DANA',
+                amount: d.rent
+              });
+              saveState();
+              showToast(`Pelunasan DANA Pintu 0${doorNum} dicatat!`, 'success');
+            }
+          }
+        ]
+      });
+    }
+
+    function deletePayment(id) {
+      openCustomConfirm({
+        title: 'Hapus Transaksi Ini?',
+        desc: 'Catatan pembayaran ini akan dihapus dari rekap.',
+        buttons: [
+          { label: 'Batal', className: 'py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold' },
+          {
+            label: 'Hapus',
+            className: 'py-2.5 rounded-xl bg-rose-600 text-white text-xs font-extrabold',
+            onClick: () => {
+              appState.payments = appState.payments.filter(p => p.id !== id);
+              saveState();
+              showToast('Transaksi dihapus.', 'info');
+            }
+          }
+        ]
+      });
+    }
+
+    // ==================== BAST ONLINE (TANPA TTD + BARCODE QR, TANPA METERAN AIR) ====================
+    function renderBAST() {
+      const doorNum = Number(document.getElementById('bast-pintu').value || 1);
+      const d = appState.doors.find(item => item.door === doorNum);
+      const container = document.getElementById('bast-document');
+
+      if (!d.occupied) {
+        container.innerHTML = `<p class="text-center text-xs text-slate-500 py-8">Pintu 0${doorNum} masih kosong. Daftarkan penyewa terlebih dahulu.</p>`;
+        return;
+      }
+
+      const verifyCode = d.bastCode || `BAST-P0${d.door}-${(d.moveIn || getTodayString()).replace(/-/g, '')}-SAH`;
+      const approveDate = d.bastDate || d.moveIn || getTodayString();
+
+      container.innerHTML = `
+        <div class="text-center border-b-2 border-slate-900 pb-3 mb-4">
+          <h2 class="text-sm font-extrabold uppercase tracking-wide text-slate-900">BERITA ACARA SERAH TERIMA (BAST)</h2>
+          <p class="text-[11px] text-slate-500 mt-0.5">KONTRAKAN 4 PINTU • PENGESAHAN ELEKTRONIK</p>
+          <p class="text-[11px] font-mono font-bold text-emerald-700 mt-1">${verifyCode}</p>
+        </div>
+
+        <div class="text-xs text-slate-800 space-y-3 leading-relaxed">
+          <p>Pada tanggal <strong>${approveDate}</strong>, telah dilakukan serah terima unit hunian <strong>Kontrakan Pintu 0${d.door}</strong> secara sah melalui sistem online antara:</p>
+
+          <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2 text-[11px]">
+            <div>
+              <span class="font-bold text-slate-500 uppercase">Pihak Pertama (Pemilik):</span>
+              <p class="font-bold text-slate-900">${appState.settings.owner}</p>
+            </div>
+            <div class="border-t border-slate-200 pt-2">
+              <span class="font-bold text-slate-500 uppercase">Pihak Kedua (Penyewa):</span>
+              <p class="font-bold text-slate-900">${d.name} (NIK: ${d.nik})</p>
+              <p class="text-slate-600">WhatsApp: ${d.wa}</p>
+            </div>
+          </div>
+
+          <div class="border border-slate-200 rounded-xl overflow-hidden text-[11px]">
+            <div class="bg-slate-100 px-3 py-2 font-bold text-slate-700">Kelengkapan Unit Diserahterimakan</div>
+            <div class="divide-y divide-slate-200">
+              <div class="px-3 py-2 flex justify-between">
+                <span>Kunci Pintu Utama & Pagar</span>
+                <span class="font-bold text-emerald-700">Lengkap (1 Set)</span>
+              </div>
+              <div class="px-3 py-2 flex justify-between">
+                <span>Instalasi Listrik & Lampu</span>
+                <span class="font-bold text-emerald-700">Berfungsi Baik</span>
+              </div>
+              <div class="px-3 py-2 flex justify-between">
+                <span>Kamar Mandi, Kloset & Keran</span>
+                <span class="font-bold text-emerald-700">Bersih & Normal</span>
+              </div>
+              <div class="px-3 py-2 flex justify-between">
+                <span>Dinding, Plafon & Jendela</span>
+                <span class="font-bold text-emerald-700">Terawat Baik</span>
+              </div>
+            </div>
+          </div>
+
+          <p class="text-[11px] text-slate-600">
+            Tarif sewa <strong>${formatRupiah(d.rent)}/bln</strong> (Jatuh tempo tgl ${d.dueDay}) melalui BCA / DANA. Dokumen identitas (KTP & KK) telah diverifikasi.
+          </p>
+
+          <!-- Pengesahan Online Tanpa Tanda Tangan Basah + Barcode QR -->
+          <div class="mt-4 bg-emerald-50/70 p-3.5 rounded-2xl border border-emerald-200 flex flex-col items-center text-center space-y-2.5">
+            <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2.5 py-1 rounded-full">
+              SAH ONLINE TANPA TANDA TANGAN BASAH
+            </span>
+            <p class="text-[11px] text-slate-700">
+              Dokumen BAST ini disetujui secara digital oleh kedua belah pihak dan dinyatakan sah menggunakan Barcode verifikasi berikut:
+            </p>
+            <div class="bg-white p-2.5 rounded-2xl border border-slate-300 shadow-2xs">
+              <div id="bast-qrcode"></div>
+            </div>
+            <p class="font-mono text-[10px] font-bold text-slate-700">${verifyCode}</p>
+          </div>
+        </div>
+      `;
+
+      const qrPayload = `SAH|KONTRAKAN-4P|PINTU-0${d.door}|${d.name}|${verifyCode}|TGL:${approveDate}`;
+      new QRCode(document.getElementById('bast-qrcode'), {
+        text: qrPayload,
+        width: 112,
+        height: 112,
+        colorDark: '#0f172a',
+        colorLight: '#ffffff',
+        correctLevel: QRCode.CorrectLevel.M
+      });
+    }
+
+    function approveBASTOnline() {
+      const doorNum = Number(document.getElementById('bast-pintu').value);
+      const idx = appState.doors.findIndex(d => d.door === doorNum);
+      if (!appState.doors[idx].occupied) {
+        showToast('Pintu masih kosong.', 'error');
+        return;
+      }
+      const today = getTodayString();
+      appState.doors[idx].bastApproved = true;
+      appState.doors[idx].bastDate = today;
+      appState.doors[idx].bastCode = `BAST-P0${doorNum}-${today.replace(/-/g, '')}-${Math.floor(1000 + Math.random() * 9000)}`;
+      saveState();
+      renderBAST();
+      showToast('BAST Online disahkan & Barcode diperbarui!', 'success');
+    }
+
+    function openBastForDoor(doorNum) {
+      switchTab('bast');
+      document.getElementById('bast-pintu').value = doorNum;
+      renderBAST();
+    }
+
+    // ==================== COMPLAINTS & WARNINGS ====================
+    function addComplaint(e) {
+      e.preventDefault();
+      appState.complaints.unshift({
+        id: Date.now(),
+        door: Number(document.getElementById('comp-pintu').value),
+        category: document.getElementById('comp-kategori').value,
+        detail: document.getElementById('comp-detail').value.trim(),
+        date: getTodayString(),
+        status: 'Proses'
+      });
+      saveState();
+      e.target.reset();
+      showToast('Keluhan penghuni dicatat.', 'success');
+    }
+
+    function toggleComplaintStatus(id) {
+      const item = appState.complaints.find(c => c.id === id);
+      if (item) {
+        item.status = item.status === 'Proses' ? 'Selesai' : 'Proses';
+        saveState();
+        showToast(`Status keluhan: ${item.status}`, 'info');
+      }
+    }
+
+    function renderComplaints() {
+      const list = document.getElementById('complaints-list');
+      if (appState.complaints.length === 0) {
+        list.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">Belum ada keluhan.</p>`;
+        return;
+      }
+      list.innerHTML = appState.complaints.map(c => `
+        <div class="p-3 rounded-2xl border border-slate-200 bg-slate-50/70 flex items-start justify-between gap-2.5">
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-[10px] font-extrabold bg-slate-900 text-white px-2 py-0.5 rounded-md">Pintu 0${c.door}</span>
+              <span class="text-xs font-bold text-slate-800">${c.category}</span>
+            </div>
+            <p class="text-xs text-slate-600 mt-1 leading-snug">${c.detail}</p>
+            <p class="text-[10px] text-slate-400 mt-1">${c.date}</p>
+          </div>
+          <button onclick="toggleComplaintStatus(${c.id})" class="shrink-0 text-[10px] font-extrabold px-2.5 py-1.5 rounded-full ${c.status === 'Selesai' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">
+            ${c.status}
+          </button>
+        </div>
+      `).join('');
+    }
+
+    function openWarningModal() {
+      const occupied = appState.doors.filter(d => d.occupied);
+      if (occupied.length === 0) {
+        showToast('Belum ada penyewa aktif.', 'error');
+        return;
+      }
+      const sel = document.getElementById('warn-door-select');
+      sel.innerHTML = occupied.map(d => `<option value="${d.door}">Pintu 0${d.door} — ${d.name} (${d.wa})</option>`).join('');
+      const m = document.getElementById('warning-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeWarningModal() {
+      const m = document.getElementById('warning-modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function submitWarningWA() {
+      const doorNum = Number(document.getElementById('warn-door-select').value);
+      const d = appState.doors.find(item => item.door === doorNum);
+      const reason = document.getElementById('warn-message-text').value.trim();
+      if (!d || !reason) return;
+
+      const msg = `*PERINGATAN KONTRAKAN 4 PINTU*\n` +
+        `Kepada Yth. Kak *${d.name}* (Pintu 0${d.door}),\n\n` +
+        `${reason}\n\n` +
+        `Terima kasih atas perhatian dan kerjasamanya.\n` +
+        `_${appState.settings.owner}_`;
+
+      closeWarningModal();
+      window.open(`https://wa.me/${formatWaNumber(d.wa)}?text=${encodeURIComponent(msg)}`, '_blank');
+    }
+
+    // ==================== SETTINGS, EXPORT & PRINT ====================
+    function openSettingsModal() {
+      document.getElementById('set-owner').value = appState.settings.owner;
+      document.getElementById('set-bca').value = appState.settings.bca;
+      document.getElementById('set-dana').value = appState.settings.dana;
+      const m = document.getElementById('settings-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeSettingsModal() {
+      const m = document.getElementById('settings-modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function saveSettings() {
+      appState.settings.owner = document.getElementById('set-owner').value.trim();
+      appState.settings.bca = document.getElementById('set-bca').value.trim();
+      appState.settings.dana = document.getElementById('set-dana').value.trim();
+      saveState();
+      closeSettingsModal();
+      renderInvoicePreview();
+      showToast('Pengaturan BCA & DANA disimpan.', 'success');
+    }
+
+    function printElement(elementId) {
+      const content = document.getElementById(elementId).innerHTML;
+      const printArea = document.getElementById('print-area');
+      printArea.innerHTML = content;
+      printArea.classList.remove('hidden');
+      window.print();
+      printArea.classList.add('hidden');
+    }
+
+    function exportCSV() {
+      let csv = 'Tanggal,Pintu,Penyewa,Periode,Metode,Nominal\n';
+      appState.payments.forEach(p => {
+        csv += `${p.date},Pintu 0${p.door},"${p.tenant}",${p.period},"${p.method}",${p.amount}\n`;
+      });
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `rekap-kontrakan-4p-${getTodayString()}.csv`;
+      a.click();
+      showToast('File CSV rekap berhasil diunduh.', 'success');
+    }
+
+    function updateMobileClock() {
+      const el = document.getElementById('mobile-clock');
+      if (!el) return;
+      const now = new Date();
+      el.textContent = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    // ==================== INIT ====================
+    function renderAll() {
+      renderDashboard();
+      renderComplaints();
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      updateMobileClock();
+      setInterval(updateMobileClock, 30000);
+      document.getElementById('reg-masuk').value = getTodayString();
+      renderAll();
+      // Cek notifikasi jatuh tempo otomatis (1x sehari jika masih ada yang belum lunas)
+      setTimeout(() => showDuePopup(false), 550);
+    });
+  </script>
+</body>
+</html>
